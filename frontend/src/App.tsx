@@ -259,10 +259,43 @@ function App() {
     return null;
   };
 
-  const handleCitationClick = (sectionTitle: string) => {
+  // Helper to recursively find a node by its ID in the document tree
+  const findNodeById = (nodes: TreeNodeData[], nodeId: string): TreeNodeData | null => {
+    const paddedTarget = nodeId.padStart(4, '0');
+    for (const node of nodes) {
+      if (node.node_id.trim() === paddedTarget || node.node_id.trim() === nodeId.trim()) {
+        return node;
+      }
+      if (node.nodes) {
+        const found = findNodeById(node.nodes, nodeId);
+        if (found) return found;
+      }
+    }
+    return null;
+  };
+
+  const handleCitationClick = (identifier: string) => {
     if (!activeDocDetails || !activeDocDetails.tree) return;
 
-    const matchedNode = findNodeByTitle(activeDocDetails.tree, sectionTitle);
+    let matchedNode: TreeNodeData | null = null;
+    const cleanId = identifier.trim();
+
+    // 1. Try finding by direct title
+    matchedNode = findNodeByTitle(activeDocDetails.tree, cleanId);
+
+    // 2. Try finding by direct ID
+    if (!matchedNode && /^\d+$/.test(cleanId)) {
+      matchedNode = findNodeById(activeDocDetails.tree, cleanId);
+    }
+
+    // 3. Try parsing pattern like "Node 0007"
+    if (!matchedNode) {
+      const nodeMatch = cleanId.match(/Node\s+(\d+)/i);
+      if (nodeMatch) {
+        matchedNode = findNodeById(activeDocDetails.tree, nodeMatch[1]);
+      }
+    }
+
     if (matchedNode) {
       // 1. Set selected node to open drawer details
       setSelectedNode(matchedNode);
@@ -280,7 +313,7 @@ function App() {
         }
       }, 100);
     } else {
-      console.warn(`Could not find section node with title: "${sectionTitle}"`);
+      console.warn(`Could not find section node with identifier: "${identifier}"`);
     }
   };
 
@@ -296,8 +329,8 @@ function App() {
       <header className="app-header">
         <div className="logo-container">
           <Workflow size={16} style={{ color: 'var(--accent-primary)' }} />
-          <span className="logo-text" style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', fontWeight: 600, letterSpacing: '-0.3px', marginLeft: '4px' }}>pageindex.io</span>
-          <span className="logo-badge" style={{ fontFamily: 'var(--font-mono)', fontSize: '10px' }}>v1.0.0</span>
+          <span className="logo-text" style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', fontWeight: 600, letterSpacing: '-0.3px', marginLeft: '4px' }}>structur.io</span>
+          <span className="logo-badge" style={{ fontFamily: 'var(--font-mono)', fontSize: '10px' }}>v0.1.0-mvp</span>
         </div>
         <div className="header-meta">
           <div className="meta-status">

@@ -218,7 +218,7 @@ export const ChatConsole: React.FC<ChatConsoleProps> = ({
 
             {/* Render Thinking Block if available */}
             {msg.thinking && !msg.isPending && (
-              <ThinkingBox thinking={msg.thinking} />
+              <ThinkingBox thinking={msg.thinking} onCitationClick={onCitationClick} />
             )}
           </div>
         ))}
@@ -250,8 +250,250 @@ export const ChatConsole: React.FC<ChatConsoleProps> = ({
 };
 
 // Collapsible Thinking Container
-const ThinkingBox: React.FC<{ thinking: string }> = ({ thinking }) => {
+interface ThinkingBoxProps {
+  thinking: string;
+  onCitationClick: (sectionTitle: string) => void;
+}
+
+const ThinkingBox: React.FC<ThinkingBoxProps> = ({ thinking, onCitationClick }) => {
   const [isOpen, setIsOpen] = useState(false);
+
+  // Helper to categorize each trace sentence for high accountability
+  const getSentenceCategory = (sentence: string) => {
+    const lower = sentence.toLowerCase();
+    
+    if (lower.includes('query') || lower.includes('ask') || lower.includes('identify') || lower.includes('look for') || lower.includes('find') || lower.includes('intent')) {
+      return { 
+        label: 'INTENT', 
+        color: '#38bdf8', 
+        bg: 'rgba(56, 189, 248, 0.03)' 
+      };
+    }
+    
+    if (lower.includes('context') || lower.includes('background') || lower.includes('intro') || lower.includes('definition')) {
+      return { 
+        label: 'CONTEXT', 
+        color: '#a78bfa', 
+        bg: 'rgba(167, 139, 250, 0.03)' 
+      };
+    }
+    
+    if (lower.includes('relevant') || lower.includes('select') || lower.includes('retrieve') || lower.includes('primary') || lower.includes('main') || lower.includes('node') || lower.includes('children')) {
+      return { 
+        label: 'RETRIEVE', 
+        color: 'var(--accent-cyan)', 
+        bg: 'rgba(0, 229, 255, 0.03)' 
+      };
+    }
+    
+    return { 
+      label: 'TRACE', 
+      color: 'var(--text-secondary)', 
+      bg: 'rgba(255, 255, 255, 0.01)' 
+    };
+  };
+
+  // Parse reasoning trace text dynamically to find "Node 0007 (Section Title)" or standalone node patterns and render as structured accountability steps
+  const parseThinkingTrace = (text: string) => {
+    if (!text) return null;
+
+    // Pattern to match various forms of node citations (case-insensitive, optional spaces, optional #):
+    // Group 1-2: node #0007 (Section Title) or node 0007 (Section Title)
+    // Group 3: node #0007 or node 0007
+    // Group 4: #0008
+    // Group 5: 0008 (standalone 4-digit ID)
+    const nodeRefRegex = /node\s*#?\s*(\d{4})\s*\(([^)]+)\)|node\s*#?\s*(\d{4})|#(\d{4})\b|\b(\d{4})\b/gi;
+    
+    // Split sentences while keeping punctuation
+    const sentences = text.match(/[^.!?]+[.!?]+(\s+|$)/g) || [text];
+
+    return (
+      <div style={{ position: 'relative', paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '8px', margin: '4px 0' }}>
+        {/* Dashed timeline thread */}
+        <div style={{
+          position: 'absolute',
+          left: '7px',
+          top: '10px',
+          bottom: '10px',
+          width: '1px',
+          borderLeft: '1px dashed rgba(255, 255, 255, 0.12)',
+          pointerEvents: 'none',
+          zIndex: 0
+        }} />
+
+        {sentences.map((sentence, index) => {
+          const trimmed = sentence.trim();
+          if (!trimmed) return null;
+
+          const category = getSentenceCategory(trimmed);
+          
+          let lastIndex = 0;
+          const elements: React.ReactNode[] = [];
+          let match;
+          let keyCounter = 0;
+          nodeRefRegex.lastIndex = 0;
+
+          while ((match = nodeRefRegex.exec(trimmed)) !== null) {
+            if (match.index > lastIndex) {
+              elements.push(
+                <span key={`txt-${keyCounter++}`}>
+                  {trimmed.substring(lastIndex, match.index)}
+                </span>
+              );
+            }
+
+            const [
+              ,
+              idWithTitle,      // Group 1
+              sectionTitle,     // Group 2
+              idWithoutTitle,   // Group 3
+              bareIdWithHash,   // Group 4
+              bareId            // Group 5
+            ] = match;
+
+            if (idWithTitle) {
+              // Case 1: node #0007 (Section Title)
+              elements.push(
+                <button
+                  key={`node-${idWithTitle}-${keyCounter++}`}
+                  className="thinking-node-pill"
+                  onClick={() => onCitationClick(sectionTitle.trim())}
+                  title={`Highlight outline section: ${sectionTitle}`}
+                >
+                  <Hash size={8} style={{ opacity: 0.8 }} />
+                  <span style={{ fontWeight: 600 }}>node #{idWithTitle}</span>
+                  <span style={{ opacity: 0.4, fontSize: '8.5px' }}>|</span>
+                  <span style={{ opacity: 0.8, fontSize: '9px', fontWeight: 400 }}>{sectionTitle}</span>
+                </button>
+              );
+            } else if (idWithoutTitle) {
+              // Case 2: node #0007
+              elements.push(
+                <button
+                  key={`node-${idWithoutTitle}-${keyCounter++}`}
+                  className="thinking-node-pill"
+                  onClick={() => onCitationClick(idWithoutTitle)}
+                  title={`Highlight Node ID: ${idWithoutTitle}`}
+                >
+                  <Hash size={8} style={{ opacity: 0.8 }} />
+                  <span style={{ fontWeight: 600 }}>node #{idWithoutTitle}</span>
+                </button>
+              );
+            } else if (bareIdWithHash) {
+              // Case 3: #0007
+              elements.push(
+                <button
+                  key={`node-${bareIdWithHash}-${keyCounter++}`}
+                  className="thinking-node-pill"
+                  onClick={() => onCitationClick(bareIdWithHash)}
+                  title={`Highlight Node ID: ${bareIdWithHash}`}
+                >
+                  <span style={{ opacity: 0.7, fontSize: '8.5px' }}>#</span>
+                  <span style={{ fontWeight: 600 }}>{bareIdWithHash}</span>
+                </button>
+              );
+            } else if (bareId) {
+              // Case 4: Standalone 0007
+              elements.push(
+                <button
+                  key={`node-${bareId}-${keyCounter++}`}
+                  className="thinking-node-pill"
+                  onClick={() => onCitationClick(bareId)}
+                  title={`Highlight Node ID: ${bareId}`}
+                >
+                  <span style={{ opacity: 0.7, fontSize: '8.5px' }}>#</span>
+                  <span style={{ fontWeight: 600 }}>{bareId}</span>
+                </button>
+              );
+            }
+
+            lastIndex = nodeRefRegex.lastIndex;
+          }
+
+          if (lastIndex < trimmed.length) {
+            elements.push(
+              <span key={`txt-${keyCounter++}`}>
+                {trimmed.substring(lastIndex)}
+              </span>
+            );
+          }
+
+          return (
+            <div 
+              key={index} 
+              style={{ 
+                position: 'relative',
+                display: 'flex', 
+                flexDirection: 'column', 
+                gap: '6px',
+                paddingBottom: '16px'
+              }}
+            >
+              {/* Circular indicator dot */}
+              <div style={{
+                position: 'absolute',
+                left: '-16px',
+                top: '5px',
+                width: '8px',
+                height: '8px',
+                borderRadius: '50%',
+                backgroundColor: category.color,
+                boxShadow: `0 0 8px ${category.color}`,
+                border: '1.5px solid rgba(10, 10, 12, 0.95)',
+                zIndex: 1
+              }} />
+              
+              {/* Header Row: Category Badge & horizontal fade line */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span style={{ 
+                  fontFamily: 'var(--font-mono)', 
+                  fontSize: '8.5px', 
+                  fontWeight: 600,
+                  color: category.color,
+                  letterSpacing: '0.75px',
+                  padding: '1.5px 5px',
+                  borderRadius: '3px',
+                  background: category.color === 'var(--accent-cyan)' 
+                    ? 'rgba(0, 229, 255, 0.04)'
+                    : category.color === '#38bdf8'
+                      ? 'rgba(56, 189, 248, 0.04)'
+                      : category.color === '#a78bfa'
+                        ? 'rgba(167, 139, 250, 0.04)'
+                        : 'rgba(255, 255, 255, 0.02)',
+                  border: `1px solid rgba(${category.color === 'var(--accent-cyan)' ? '0, 229, 255' : category.color === '#38bdf8' ? '56, 189, 248' : '167, 139, 250'}, 0.15)`,
+                  textTransform: 'uppercase',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}>
+                  {category.label}
+                </span>
+                
+                {/* Developer visual horizontal connector accent line */}
+                <div style={{
+                  flex: 1,
+                  height: '1px',
+                  background: 'linear-gradient(90deg, rgba(255, 255, 255, 0.05) 0%, transparent 100%)'
+                }} />
+              </div>
+              
+              {/* Monospace telemetry content log */}
+              <div style={{ 
+                fontSize: '11px', 
+                lineHeight: '1.6', 
+                color: 'var(--text-secondary)', 
+                wordBreak: 'break-word',
+                paddingLeft: '2px',
+                fontFamily: 'var(--font-mono)',
+              }}>
+                {elements}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
 
   return (
     <div className="thinking-container">
@@ -264,7 +506,7 @@ const ThinkingBox: React.FC<{ thinking: string }> = ({ thinking }) => {
       </div>
       {isOpen && (
         <div className="thinking-body">
-          {thinking}
+          {parseThinkingTrace(thinking)}
         </div>
       )}
     </div>
