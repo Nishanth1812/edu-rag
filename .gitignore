@@ -93,4 +93,5 @@ backend/document_registry.json
 
 # Ignore document uploads to prevent pushing processed PDFs
 backend/uploads/*
-!backend/uploads/.gitkeep
+!backend/uploads/.gitkeep 
+*tasks.txt
